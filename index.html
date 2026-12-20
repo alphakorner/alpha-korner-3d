@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alpha Korner 3D — Carte interactive</title>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer/dist/model-viewer.min.js"></script>
+<style>
+  :root{
+    --bg:#0a0a0c;
+    --bg-elev:#141418;
+    --bg-elev2:#1c1c22;
+    --gold:#e8b94d;
+    --gold-soft:#f2d487;
+    --text:#f4f4f2;
+    --text-dim:#9a9aa2;
+    --danger:#e8554d;
+    --ok:#4de89b;
+    --wait:#4d9ce8;
+    --border:#2a2a32;
+    --radius:18px;
+    --shadow:0 20px 60px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:
+      radial-gradient(circle at 15% 0%, rgba(232,185,77,.08), transparent 40%),
+      radial-gradient(circle at 85% 100%, rgba(232,185,77,.05), transparent 40%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
+    min-height:100vh;
+    padding-bottom:40px;
+  }
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 24px; border-bottom:1px solid var(--border);
+    background:rgba(10,10,12,.85); backdrop-filter:blur(10px);
+    position:sticky; top:0; z-index:50;
+  }
+  .brand{display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.5px;}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--gold); box-shadow:0 0 12px var(--gold);}
+  .tabs{display:flex; gap:6px; background:var(--bg-elev); padding:5px; border-radius:999px; border:1px solid var(--border);}
+  .tab{
+    padding:9px 18px; border-radius:999px; font-size:.85rem; font-weight:600;
+    color:var(--text-dim); cursor:pointer; transition:.25s; white-space:nowrap;
+  }
+  .tab.active{background:var(--gold); color:#1a1200;}
+  .view{display:none; padding:28px 24px; max-width:1100px; margin:0 auto; animation:fadein .35s ease;}
+  .view.active{display:block;}
+  @keyframes fadein{from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);}}
+
+  h1{font-size:1.5rem; margin-bottom:4px;}
+  .subtitle{color:var(--text-dim); font-size:.9rem; margin-bottom:24px;}
+
+  /* ---- Client : grille des plats ---- */
+  .grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(240px,1fr)); gap:18px;}
+  .card{
+    background:var(--bg-elev); border:1px solid var(--border); border-radius:var(--radius);
+    overflow:hidden; cursor:pointer; transition:.25s; position:relative;
+  }
+  .card:hover{transform:translateY(-4px); border-color:var(--gold); box-shadow:var(--shadow);}
+  .card img{width:100%; height:160px; object-fit:cover; display:block; background:#000;}
+  .card .badge-3d{
+    position:absolute; top:12px; right:12px; background:rgba(0,0,0,.6);
+    border:1px solid var(--gold); color:var(--gold); font-size:.68rem; font-weight:700;
+    padding:4px 10px; border-radius:999px; backdrop-filter:blur(4px);
+  }
+  .card-body{padding:14px 16px;}
+  .card-body .name{font-weight:700; font-size:1.02rem;}
+  .card-body .price{color:var(--gold); font-weight:700; margin-top:4px;}
+  .card-body .desc{color:var(--text-dim); font-size:.82rem; margin-top:6px; line-height:1.4;}
+
+  /* ---- Viewer 3D plein écran ---- */
+  .viewer-overlay{
+    position:fixed; inset:0; background:#000; z-index:200; display:none; flex-direction:column;
+  }
+  .viewer-overlay.active{display:flex;}
+  .viewer-head{
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:20px 24px; z-index:10;
+  }
+  .viewer-head .info .name{font-size:1.4rem; font-weight:700;}
+  .viewer-head .info .price{color:var(--gold); font-weight:700; font-size:1.1rem;}
+  .close-btn{
+    width:40px; height:40px; border-radius:50%; background:rgba(255,255,255,.08);
+    border:1px solid var(--border); color:#fff; font-size:1.2rem; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+  }
+  model-viewer{width:100%; flex:1; --poster-color: transparent;}
+  model-viewer::part(default-ar-button){display:none;}
+  .ar-btn{
+    position:absolute; bottom:110px; right:24px; z-index:15;
+    background:var(--gold); color:#1a1200; border:none; padding:14px 22px;
+    border-radius:999px; font-weight:700; font-size:.95rem; cursor:pointer;
+    display:flex; align-items:center; gap:8px; box-shadow:0 10px 30px rgba(232,185,77,.35);
+  }
+  .cam-btn{
+    position:absolute; bottom:50px; left:24px; right:24px; z-index:15;
+    background:rgba(255,255,255,.06); border:1px solid var(--gold); color:var(--gold-soft);
+    padding:13px; border-radius:14px; font-weight:600; font-size:.88rem; cursor:pointer;
+    text-align:center;
+  }
+  .hint{
+    position:absolute; bottom:200px; left:50%; transform:translateX(-50%); z-index:15;
+    background:rgba(0,0,0,.6); border:1px solid var(--border); color:var(--text-dim);
+    font-size:.78rem; padding:8px 16px; border-radius:999px; pointer-events:none;
+  }
+  .desc-bar{padding:0 24px 20px; color:var(--text-dim); font-size:.85rem; max-width:600px;}
+
+  /* ---- Admin ---- */
+  .admin-grid{display:grid; grid-template-columns:1.1fr .9fr; gap:22px;}
+  @media (max-width:800px){.admin-grid{grid-template-columns:1fr;}}
+  .panel{background:var(--bg-elev); border:1px solid var(--border); border-radius:var(--radius); padding:20px;}
+  .panel h2{font-size:1.05rem; margin-bottom:16px; display:flex; align-items:center; gap:8px;}
+  .upload-zone{
+    border:2px dashed var(--border); border-radius:14px; padding:30px 20px; text-align:center;
+    color:var(--text-dim); cursor:pointer; transition:.2s; margin-bottom:16px;
+  }
+  .upload-zone:hover{border-color:var(--gold); color:var(--gold-soft);}
+  .upload-zone .icon{font-size:1.8rem; margin-bottom:8px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block; font-size:.78rem; color:var(--text-dim); margin-bottom:6px;}
+  .field input, .field textarea{
+    width:100%; background:var(--bg-elev2); border:1px solid var(--border); border-radius:10px;
+    padding:10px 12px; color:var(--text); font-size:.9rem; font-family:inherit;
+  }
+  .btn-primary{
+    background:var(--gold); color:#1a1200; border:none; padding:12px 20px; border-radius:10px;
+    font-weight:700; cursor:pointer; width:100%; font-size:.92rem;
+  }
+  .dish-row{
+    display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px;
+    border:1px solid var(--border); margin-bottom:10px; background:var(--bg-elev2);
+  }
+  .dish-row img{width:52px; height:52px; border-radius:10px; object-fit:cover; background:#000;}
+  .dish-row .meta{flex:1;}
+  .dish-row .meta .n{font-weight:600; font-size:.9rem;}
+  .status-pill{
+    font-size:.68rem; font-weight:700; padding:4px 10px; border-radius:999px;
+  }
+  .status-pret{background:rgba(77,232,155,.15); color:var(--ok); border:1px solid var(--ok);}
+  .status-attente{background:rgba(77,156,232,.15); color:var(--wait); border:1px solid var(--wait);}
+  .status-traitement{background:rgba(232,185,77,.15); color:var(--gold); border:1px solid var(--gold); }
+  .status-erreur{background:rgba(232,85,77,.15); color:var(--danger); border:1px solid var(--danger);}
+  .icon-btn{
+    background:none; border:1px solid var(--border); color:var(--text-dim); width:30px; height:30px;
+    border-radius:8px; cursor:pointer; font-size:.8rem;
+  }
+  .pipeline-note{
+    margin-top:18px; padding:14px; border-radius:12px; background:rgba(232,185,77,.06);
+    border:1px solid rgba(232,185,77,.25); font-size:.78rem; color:var(--text-dim); line-height:1.5;
+  }
+  .pipeline-note b{color:var(--gold-soft);}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="dot"></span> ALPHA KORNER <span style="color:var(--text-dim); font-weight:400;">· Carte 3D</span></div>
+  <div class="tabs">
+    <div class="tab active" data-view="client">Espace Client</div>
+    <div class="tab" data-view="admin">Espace Admin</div>
+  </div>
+</div>
+
+<!-- ============ VUE CLIENT ============ -->
+<div class="view active" id="view-client">
+  <h1>La Carte</h1>
+  <p class="subtitle">Touchez un plat pour le voir en 3D, le faire tourner, zoomer, ou le poser sur votre table en réalité augmentée.</p>
+  <div class="grid" id="client-grid"></div>
+</div>
+
+<!-- ============ VUE ADMIN ============ -->
+<div class="view" id="view-admin">
+  <h1>Gestion des plats</h1>
+  <p class="subtitle">Importez une vidéo à 360° du plat, suivez le traitement IA, publiez vers l'espace client.</p>
+
+  <div class="admin-grid">
+    <div class="panel">
+      <h2>📹 Nouveau plat — import vidéo 360°</h2>
+      <div class="upload-zone" id="upload-zone">
+        <div class="icon">⬆️</div>
+        <div><b>Déposez la vidéo</b> ou cliquez pour parcourir</div>
+        <div style="font-size:.72rem; margin-top:6px;">MP4, tour complet de la table recommandé — 15 à 40 sec</div>
+        <input type="file" id="file-input" accept="video/*" style="display:none;">
+      </div>
+      <div class="field">
+        <label>NOM DU PLAT</label>
+        <input type="text" placeholder="Ex : Le Souk">
+      </div>
+      <div class="field">
+        <label>PRIX</label>
+        <input type="text" placeholder="Ex : 9,90 €">
+      </div>
+      <div class="field">
+        <label>DESCRIPTION</label>
+        <textarea rows="3" placeholder="Ex : Kefta aux épices orientales, sauce yaourt menthe ail persil..."></textarea>
+      </div>
+      <button class="btn-primary" id="btn-launch">Lancer la génération 3D</button>
+
+      <div class="pipeline-note">
+        <b>Pipeline backend :</b> la vidéo est envoyée vers Supabase Storage, une Edge Function déclenche l'API de reconstruction 3D (Luma AI), le statut passe de <i>en attente</i> → <i>en traitement</i> → <i>prêt</i>, et le modèle .glb/.usdz généré est automatiquement lié au plat.
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>🍽️ Plats &amp; statuts</h2>
+      <div id="admin-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ VIEWER 3D / AR PLEIN ECRAN ============ -->
+<div class="viewer-overlay" id="viewer">
+  <div class="viewer-head">
+    <div class="info">
+      <div class="name" id="v-name">—</div>
+      <div class="price" id="v-price">—</div>
+    </div>
+    <div class="close-btn" id="v-close">✕</div>
+  </div>
+
+  <model-viewer id="mv"
+      src="https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@main/2.0/Avocado/glTF-Binary/Avocado.glb"
+      ios-src=""
+      alt="Plat en 3D"
+      camera-controls
+      touch-action="pan-y"
+      auto-rotate
+      auto-rotate-delay="1200"
+      rotation-per-second="18deg"
+      shadow-intensity="1.1"
+      shadow-softness="0.8"
+      exposure="1.1"
+      environment-image="neutral"
+      ar
+      ar-modes="webxr scene-viewer quick-look"
+      camera-orbit="0deg 70deg 105%"
+      min-camera-orbit="auto 15deg auto"
+      max-camera-orbit="auto 130deg auto"
+      min-field-of-view="10deg"
+      max-field-of-view="45deg">
+  </model-viewer>
+
+  <div class="hint" id="v-hint">👆 Glissez pour tourner · pincez pour zoomer</div>
+  <button class="ar-btn" id="v-ar">📱 Voir sur ma table</button>
+  <button class="cam-btn" id="v-cam">📷 Mode caméra (sans réalité augmentée)</button>
+  <div class="desc-bar" id="v-desc"></div>
+</div>
+
+<script>
+const DISHES = [
+  {
+    id:1, name:"Le Souk", price:"9,90 €",
+    desc:"Kefta aux épices orientales, sauce yaourt menthe ail persil, houmous, pickles d'oignons rouges. Frites & boisson incluses.",
+    thumb:"https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@main/2.0/Avocado/screenshot/screenshot.jpg",
+    model:"https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@main/2.0/Avocado/glTF-Binary/Avocado.glb",
+    status:"pret"
+  },
+  {
+    id:2, name:"Assiette Tomates Burrata", price:"8,50 €",
+    desc:"L'intemporelle tomate burrata, agrémentée d'un filet de vinaigre balsamique.",
+    thumb:"https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@main/2.0/Avocado/screenshot/screenshot.jpg",
+    model:"https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@main/2.0/Avocado/glTF-Binary/Avocado.glb",
+    status:"pret"
+  },
+  {
+    id:3, name:"Bowl Avocat Crevettes", price:"11,00 €",
+    desc:"Avocat frais, crevettes marinées, roquette, tomates cerises, sauce yaourt citronnée.",
+    thumb:null,
+    model:null,
+    status:"traitement"
+  },
+  {
+    id:4, name:"Crousti Chèvre x5", price:"7,50 €",
+    desc:"Morceaux authentiques de chèvre avec une panure croustillante et un filet de miel.",
+    thumb:null,
+    model:null,
+    status:"attente"
+  }
+];
+
+const STATUS_LABEL = {
+  pret:"✅ Prêt", traitement:"⏳ Traitement IA", attente:"🕐 En attente", erreur:"⚠️ Erreur"
+};
+
+function renderClient(){
+  const grid = document.getElementById('client-grid');
+  grid.innerHTML = DISHES.filter(d=>d.status==='pret').map(d=>`
+    <div class="card" onclick="openViewer(${d.id})">
+      <img src="${d.thumb}" alt="${d.name}">
+      <div class="badge-3d">VUE 3D / AR</div>
+      <div class="card-body">
+        <div class="name">${d.name}</div>
+        <div class="price">${d.price}</div>
+        <div class="desc">${d.desc}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderAdmin(){
+  const list = document.getElementById('admin-list');
+  list.innerHTML = DISHES.map(d=>`
+    <div class="dish-row">
+      <img src="${d.thumb || ''}" style="${d.thumb? '' : 'background:linear-gradient(135deg,#222,#111);'}">
+      <div class="meta">
+        <div class="n">${d.name}</div>
+        <span class="status-pill status-${d.status}">${STATUS_LABEL[d.status]}</span>
+      </div>
+      <button class="icon-btn" title="Voir en 3D" ${d.status!=='pret'?'disabled style="opacity:.3"':''} onclick="openViewer(${d.id})">👁</button>
+      <button class="icon-btn" title="Publier">📤</button>
+    </div>
+  `).join('');
+}
+
+function openViewer(id){
+  const d = DISHES.find(x=>x.id===id);
+  if(!d || !d.model) return;
+  document.getElementById('v-name').textContent = d.name;
+  document.getElementById('v-price').textContent = d.price;
+  document.getElementById('v-desc').textContent = d.desc;
+  document.getElementById('mv').src = d.model;
+  document.getElementById('viewer').classList.add('active');
+  setTimeout(()=>{ document.getElementById('v-hint').style.opacity = 0; }, 3500);
+  document.getElementById('v-hint').style.transition = '.6s';
+  document.getElementById('v-hint').style.opacity = 1;
+}
+
+document.getElementById('v-close').onclick = ()=> document.getElementById('viewer').classList.remove('active');
+
+document.getElementById('v-ar').onclick = ()=>{
+  document.getElementById('mv').activateAR();
+};
+
+document.getElementById('v-cam').onclick = async ()=>{
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    alert("Accès caméra autorisé ✅ — le mode caméra superpose le modèle 3D en direct sur le flux vidéo (fallback pour appareils sans WebXR/ARKit).");
+    stream.getTracks().forEach(t=>t.stop());
+  }catch(e){
+    alert("Autorisation caméra refusée ou indisponible sur cet appareil/navigateur.");
+  }
+};
+
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.onclick = ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('view-'+tab.dataset.view).classList.add('active');
+  };
+});
+
+document.getElementById('upload-zone').onclick = ()=> document.getElementById('file-input').click();
+document.getElementById('file-input').onchange = (e)=>{
+  if(e.target.files[0]){
+    document.getElementById('upload-zone').innerHTML =
+      `<div class="icon">✅</div><div><b>${e.target.files[0].name}</b></div><div style="font-size:.72rem;margin-top:6px;">Prête à être envoyée au backend</div>`;
+  }
+};
+document.getElementById('btn-launch').onclick = ()=>{
+  alert("Vidéo envoyée → Supabase Storage.\nEdge Function déclenchée → appel API Luma AI.\nStatut du plat : EN ATTENTE → EN TRAITEMENT.\n\n(Ceci est la démo front-end — le vrai appel API sera branché dans le backend.)");
+};
+
+renderClient();
+renderAdmin();
+</script>
+</body>
+</html>
